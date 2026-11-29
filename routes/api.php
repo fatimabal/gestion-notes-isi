@@ -28,6 +28,8 @@ Route::get('/user', function (Request $request) {
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
 // ── Groupe tous les rôles connectés (GET communs) ──
 Route::middleware('auth:sanctum')->group(function () {
@@ -61,6 +63,10 @@ Route::middleware(['auth:sanctum', 'check.role:admin'])->group(function () {
     Route::delete('/utilisateurs/{id}', [UserController::class, 'destroy']);
     Route::post('/utilisateurs/{id}/reinitialiser-mot-de-passe', [UserController::class, 'reinitialiserMotDePasse']);
 
+    // Étudiants importés sans compte + création de compte par l'admin
+    Route::get('/etudiants-sans-compte', [UserController::class, 'etudiantsSansCompte']);
+    Route::post('/etudiants/{id}/creer-compte', [UserController::class, 'creerCompteEtudiant']);
+
     Route::post('/departements', [DepartementController::class, 'store']);
     Route::put('/departements/{id}', [DepartementController::class, 'update']);
     Route::delete('/departements/{id}', [DepartementController::class, 'destroy']);
@@ -93,11 +99,11 @@ Route::middleware(['auth:sanctum', 'check.role:admin'])->group(function () {
     Route::delete('/journal', [HistoriqueModificationController::class, 'purger']);
 
     // ── Import depuis Léa ──
-   Route::post('/import/etudiants',    [ImportController::class, 'etudiants']);
-   Route::post('/import/classes',      [ImportController::class, 'classes']);
-   Route::post('/import/modules',      [ImportController::class, 'modules']);
-   Route::post('/import/inscriptions', [ImportController::class, 'inscriptions']);
-   Route::post('/import/ue',           [ImportController::class, 'ue']);
+    Route::post('/import/etudiants',    [ImportController::class, 'etudiants']);
+    Route::post('/import/classes',      [ImportController::class, 'classes']);
+    Route::post('/import/modules',      [ImportController::class, 'modules']);
+    Route::post('/import/inscriptions', [ImportController::class, 'inscriptions']);
+    Route::post('/import/ue',           [ImportController::class, 'ue']);
 });
 
 // ── Groupe Enseignant ──
@@ -133,7 +139,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/bulletins/mes-bulletins', [BulletinController::class, 'mesBulletins']);
     Route::get('/bulletins/semestre/{semestreId}', [BulletinController::class, 'parSemestre']);
     Route::get('/bulletins/{etudiantId}/{semestreId}', [BulletinController::class, 'show']);
-    Route::get('/bulletins/enfant', [BulletinController::class, 'enfant']);
 });
 
 // ── Groupe Étudiant ──

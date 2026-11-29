@@ -10,6 +10,10 @@ use App\Models\ParentEtudiant;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -105,32 +109,32 @@ class AuthController extends Controller
     }
 
     public function login(Request $request)
-{
-    $request->validate([
-        'email' => 'required|email',
-        'password' => 'required|min:6',
-    ]);
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|min:6',
+        ]);
 
-    $user = User::where('email', $request->email)->first();
+        $user = User::where('email', $request->email)->first();
 
-    if (!$user || !\Illuminate\Support\Facades\Hash::check($request->password, $user->password)) {
-        return response()->json(['message' => 'Identifiants incorrects'], 401);
+        if (!$user || !Hash::check($request->password, $user->password)) {
+            return response()->json(['message' => 'Identifiants incorrects'], 401);
+        }
+
+        if (!$user->actif) {
+            return response()->json(['message' => 'Votre compte est en attente d\'activation. Un administrateur activera votre compte prochainement.'], 403);
+        }
+
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'user' => $user,
+            'token' => $token,
+            'nom' => $user->nom,
+            'prenom' => $user->prenom,
+            'role' => $user->role,
+        ], 200);
     }
-
-    if (!$user->actif) {
-        return response()->json(['message' => 'Compte non activé. Contactez l\'administrateur.'], 403);
-    }
-
-    $token = $user->createToken('auth_token')->plainTextToken;
-
-    return response()->json([
-        'user' => $user,
-        'token' => $token,
-        'nom' => $user->nom,
-        'prenom' => $user->prenom,
-        'role' => $user->role,
-    ], 200);
-}
 
     public function logout(Request $request)
     {
@@ -139,5 +143,54 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Déconnexion réussie',
         ], 200);
+    }
+
+    /**
+     * Envoyer le lien de réinitialisation par mail
+     */
+    public function forgotPassword(Request $request)
+    {
+        $request->validate(['email' => 'required|email']);
+
+        $status = Password::sendResetLink(
+            $request->only('email')
+        );
+
+        if ($status === Password::RESET_LINK_SENT) {
+            return response()->json(['message' => 'Lien de réinitialisation envoyé par email.'], 200);
+        }
+
+        return response()->json(['message' => 'Aucun compte trouvé avec cet email.'], 404);
+    }
+
+    /**
+     * Réinitialiser le mot de passe
+     */
+    public function resetPassword(Request $request)
+    {
+        $request->validate([
+            'token'    => 'required',
+            'email'    => 'required|email',
+            'password' => 'required|min:8|confirmed',
+        ]);
+
+        $status = Password::reset(
+            $request->only('email', 'password', 'password_confirmation', 'token'),
+            function (User $user, string $password) {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                ])->setRememberToken(Str::random(60));
+
+                $user->save();
+
+                event(new PasswordReset($user));
+            }
+        );
+
+        if ($status === Password::PASSWORD_RESET) {
+            return response()->json(['message' => 'Mot de passe réinitialisé avec succès.'], 200);
+        }
+
+        return response()->json(['message' => 'Lien invalide ou expiré. Veuillez recommencer.'], 400);
     }
 }

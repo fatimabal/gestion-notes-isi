@@ -6,9 +6,11 @@ use App\Models\Enseignant;
 use App\Models\Etudiant;
 use App\Models\Inscription;
 use App\Models\User;
+use App\Notifications\CompteActiveNotification;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
 {
@@ -80,11 +82,9 @@ class UserController extends Controller
 
         DB::beginTransaction();
         try {
-            // Supprimer les données liées selon le rôle
             if ($user->role === 'etudiant') {
                 $etudiant = $user->etudiant;
                 if ($etudiant) {
-                    // Supprimer inscriptions, notes, bulletins liés
                     foreach ($etudiant->inscription ?? [] as $insc) {
                         $insc->delete();
                     }
@@ -93,7 +93,6 @@ class UserController extends Controller
             } elseif ($user->role === 'enseignant') {
                 $enseignant = $user->enseignant;
                 if ($enseignant) {
-                    // Détacher les modules affectés
                     $enseignant->matieres()->detach();
                     $enseignant->delete();
                 }
@@ -129,48 +128,68 @@ class UserController extends Controller
 
     // Voir son profil
     public function profile(Request $request)
-{
-    $user = $request->user();
-    $etudiant = null;
-    $inscription = null;
+    {
+        $user = $request->user();
+        $etudiant = null;
+        $inscription = null;
 
-    if ($user->role === 'etudiant') {
-        $etudiant = Etudiant::where('user_id', $user->id)->first();
-        if ($etudiant) {
-            $inscription = Inscription::where('etudiant_id', $etudiant->id)
-                ->with('classe')
-                ->latest()
-                ->first();
+        if ($user->role === 'etudiant') {
+            $etudiant = Etudiant::where('user_id', $user->id)->first();
+            if ($etudiant) {
+                $inscription = Inscription::where('etudiant_id', $etudiant->id)
+                    ->with('classe')
+                    ->latest()
+                    ->first();
+            }
         }
+
+        return response()->json([
+            'id'      => $user->id,
+            'nom'     => $user->nom,
+            'prenom'  => $user->prenom,
+            'email'   => $user->email,
+            'role'    => $user->role,
+            'etudiant' => $etudiant ? [
+                'matricule'     => $etudiant->matricule ?? $this->genererMatricule($user, $etudiant),
+                'dateNaissance' => $etudiant->dateNaissance,
+                'lieuNaissance' => $etudiant->lieuNaissance,
+                'filiere'       => $etudiant->filiere,
+                'classe'        => $inscription?->classe?->nomClasse ?? '—',
+            ] : null,
+        ], 200);
     }
 
-    return response()->json([
-        'id'      => $user->id,
-        'nom'     => $user->nom,
-        'prenom'  => $user->prenom,
-        'email'   => $user->email,
-        'role'    => $user->role,
-        'etudiant' => $etudiant ? [
-            'matricule'     => $etudiant->matricule ?? $this->genererMatricule($user, $etudiant),
-            'dateNaissance' => $etudiant->dateNaissance,
-            'lieuNaissance' => $etudiant->lieuNaissance,
-            'filiere'       => $etudiant->filiere,
-            'classe'        => $inscription?->classe?->nomClasse ?? '—',
-        ] : null,
-    ], 200);
-}
-
-    // Modifier son profil
+    // Modifier son profil (nom, prénom, email, mot de passe)
     public function updateProfile(Request $request)
     {
         $user = $request->user();
-        $request->validate([
-            'nom' => 'nullable|string|max:255',
-            'prenom' => 'nullable|string|max:255',
-        ]);
-        $user->update($request->only(['nom', 'prenom']));
 
-        return response()->json($user, 200);
+        $request->validate([
+            'nom'              => 'nullable|string|max:255',
+            'prenom'           => 'nullable|string|max:255',
+            'email'            => 'nullable|email|unique:users,email,' . $user->id,
+            'current_password' => 'nullable|string',
+            'password'         => 'nullable|string|min:8|confirmed',
+        ]);
+
+        // Vérification mot de passe actuel si changement demandé
+        if ($request->filled('password')) {
+            if (!$request->filled('current_password') || !Hash::check($request->current_password, $user->password)) {
+                return response()->json(['message' => 'Mot de passe actuel incorrect.'], 422);
+            }
+        }
+
+        $data = $request->only(['nom', 'prenom', 'email']);
+        if ($request->filled('password')) {
+            $data['password'] = Hash::make($request->password);
+        }
+
+        $user->update($data);
+
+        return response()->json([
+            'message' => 'Profil mis à jour avec succès.',
+            'user'    => $user->fresh(),
+        ], 200);
     }
 
     private function genererMatricule($user, $etudiant): string
@@ -190,8 +209,6 @@ class UserController extends Controller
         );
 
         $matricule = strtoupper($classe).'-'.$moisNaissance.'-'.$initiales;
-
-        // Sauvegarder en base
         $etudiant->update(['matricule' => $matricule]);
 
         return $matricule;
@@ -206,17 +223,66 @@ class UserController extends Controller
         return response()->json($enseignants);
     }
 
+    // Activer / désactiver un compte + envoi mail si activation
     public function toggleActif($id)
     {
         $user = User::find($id);
         if (! $user) {
             return response()->json(['message' => 'Utilisateur non trouvé'], 404);
         }
-        $user->update(['actif' => ! $user->actif]);
+
+        $etaitInactif = !$user->actif;
+        $user->update(['actif' => !$user->actif]);
+
+        // Envoyer un mail uniquement quand on ACTIVE le compte
+        if ($etaitInactif && $user->actif) {
+            $user->notify(new CompteActiveNotification());
+        }
 
         return response()->json([
             'message' => $user->actif ? 'Compte activé' : 'Compte désactivé',
-            'actif' => $user->actif,
+            'actif'   => $user->actif,
         ], 200);
+    }
+
+    // Lister les étudiants importés sans compte utilisateur
+    public function etudiantsSansCompte()
+    {
+        $etudiants = Etudiant::whereNull('user_id')
+            ->select('id', 'prenom', 'nom', 'email', 'matricule')
+            ->orderBy('nom')
+            ->get();
+
+        return response()->json($etudiants);
+    }
+
+    // L'admin crée un compte pour un étudiant importé (mdp: "password", actif immédiatement)
+    public function creerCompteEtudiant($id)
+    {
+        $etudiant = Etudiant::findOrFail($id);
+
+        if ($etudiant->user_id) {
+            return response()->json(['message' => 'Cet étudiant a déjà un compte.'], 422);
+        }
+
+        if (User::where('email', $etudiant->email)->exists()) {
+            return response()->json(['message' => 'Un compte avec cet email existe déjà.'], 422);
+        }
+
+        $user = User::create([
+            'prenom'   => $etudiant->prenom,
+            'nom'      => $etudiant->nom,
+            'email'    => $etudiant->email,
+            'password' => Hash::make('password'),
+            'role'     => 'etudiant',
+            'actif'    => true,
+        ]);
+
+        $etudiant->update(['user_id' => $user->id]);
+
+        return response()->json([
+            'message' => 'Compte créé avec succès. Mot de passe par défaut : password.',
+            'user'    => $user,
+        ], 201);
     }
 }
