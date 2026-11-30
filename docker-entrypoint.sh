@@ -1,12 +1,7 @@
 #!/bin/bash
 set -e
 
-# Générer APP_KEY si pas défini
-if [ -z "$APP_KEY" ]; then
-    php artisan key:generate --force
-fi
-
-# Créer .env depuis les variables d'environnement Render
+# 1. Créer le .env en premier
 cat > /var/www/html/.env << EOF
 APP_NAME="${APP_NAME:-GestionNotesISI}"
 APP_ENV="${APP_ENV:-production}"
@@ -42,12 +37,13 @@ FRONTEND_URL=${FRONTEND_URL:-http://localhost:4200}
 SANCTUM_STATEFUL_DOMAINS=${SANCTUM_STATEFUL_DOMAINS:-localhost}
 EOF
 
-# Migrations
-php artisan migrate --force
+# 2. Générer la clé seulement si absente
+if [ -z "$APP_KEY" ]; then
+    php artisan key:generate --force
+fi
 
-# Cache config
+php artisan migrate --force
 php artisan config:cache
 php artisan route:cache
 
-# Lancer Apache
 exec "$@"
