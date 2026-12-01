@@ -15,7 +15,7 @@ class NoteController extends Controller
         $request->validate([
             'valeur'      => 'required|numeric|min:0|max:20',
             'etudiant_id' => 'required|exists:etudiants,id',
-            'matiere_id'  => 'required|exists:matieres,id',
+            'matiere_id'  => 'required|exists:modules,id',
             'semestre_id' => 'required|exists:semestres,id',
             'coefficient' => 'nullable|integer|min:1',
             'type'        => 'nullable|string',

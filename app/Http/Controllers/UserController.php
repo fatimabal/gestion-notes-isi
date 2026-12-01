@@ -143,6 +143,11 @@ class UserController extends Controller
             }
         }
 
+        $enseignant = null;
+        if ($user->role === 'enseignant') {
+            $enseignant = $user->enseignant;
+        }
+
         return response()->json([
             'id'      => $user->id,
             'nom'     => $user->nom,
@@ -155,6 +160,10 @@ class UserController extends Controller
                 'lieuNaissance' => $etudiant->lieuNaissance,
                 'filiere'       => $etudiant->filiere,
                 'classe'        => $inscription?->classe?->nomClasse ?? '—',
+            ] : null,
+            'enseignant' => $enseignant ? [
+                'specialite' => $enseignant->specialite,
+                'grade'      => $enseignant->grade,
             ] : null,
         ], 200);
     }
@@ -186,9 +195,18 @@ class UserController extends Controller
 
         $user->update($data);
 
+        if ($user->role === 'enseignant' && $user->enseignant) {
+            $user->enseignant->update($request->only(['specialite', 'grade']));
+        }
+
         return response()->json([
-            'message' => 'Profil mis à jour avec succès.',
-            'user'    => $user->fresh(),
+            'message' => 'Profil mis a jour avec succes.',
+            'user'    => array_merge($user->fresh()->toArray(), [
+                'enseignant' => $user->enseignant ? [
+                    'specialite' => $user->enseignant->fresh()->specialite,
+                    'grade'      => $user->enseignant->fresh()->grade,
+                ] : null,
+            ]),
         ], 200);
     }
 
@@ -286,3 +304,6 @@ class UserController extends Controller
         ], 201);
     }
 }
+
+
+
