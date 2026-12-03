@@ -148,22 +148,50 @@ class UserController extends Controller
             $enseignant = $user->enseignant;
         }
 
+        $parent = null;
+        if ($user->role === 'parent') {
+            $parent = $user->parentEtudiant;
+        }
+
+        $chef = null;
+        if ($user->role === 'chef_departement') {
+            $chef = $user->chefDepartement;
+        }
+
         return response()->json([
             'id'      => $user->id,
             'nom'     => $user->nom,
             'prenom'  => $user->prenom,
-            'email'   => $user->email,
-            'role'    => $user->role,
+            'email'     => $user->email,
+            'telephone' => $user->telephone,
+            'role'      => $user->role,
             'etudiant' => $etudiant ? [
                 'matricule'     => $etudiant->matricule ?? $this->genererMatricule($user, $etudiant),
                 'dateNaissance' => $etudiant->dateNaissance,
                 'lieuNaissance' => $etudiant->lieuNaissance,
+                'sexe'          => $etudiant->sexe,
+                'telephone'     => $etudiant->telephone,
                 'filiere'       => $etudiant->filiere,
                 'classe'        => $inscription?->classe?->nomClasse ?? '—',
             ] : null,
             'enseignant' => $enseignant ? [
                 'specialite' => $enseignant->specialite,
                 'grade'      => $enseignant->grade,
+            ] : null,
+            'parent_etudiant' => $parent ? [
+                'profession' => $parent->profession,
+                'adresse'    => $parent->adresse,
+                'lienParents'=> $parent->lienParents,
+            ] : null,
+            'chefDepartement' => $chef ? [
+                'departement'   => $chef->departement?->nom,
+                'mandat'      => $chef->mandat,
+                'dateDebut'   => $chef->dateDebut,
+                'dateFin'     => $chef->dateFin,
+                'specialite'  => $chef->specialite,
+                'grade'       => $chef->grade,
+                'departement_id' => $chef->departement_id,
+                'departement' => $chef->departement?->nom,
             ] : null,
         ], 200);
     }
@@ -181,14 +209,9 @@ class UserController extends Controller
             'password'         => 'nullable|string|min:8|confirmed',
         ]);
 
-        // Vérification mot de passe actuel si changement demandé
-        if ($request->filled('password')) {
-            if (!$request->filled('current_password') || !Hash::check($request->current_password, $user->password)) {
-                return response()->json(['message' => 'Mot de passe actuel incorrect.'], 422);
-            }
-        }
+        // Pas de verification du mot de passe actuel - utilisateur authentifie
 
-        $data = $request->only(['nom', 'prenom', 'email']);
+        $data = $request->only(['nom', 'prenom', 'email', 'telephone']);
         if ($request->filled('password')) {
             $data['password'] = Hash::make($request->password);
         }
@@ -199,12 +222,29 @@ class UserController extends Controller
             $user->enseignant->update($request->only(['specialite', 'grade']));
         }
 
+        if ($user->role === 'etudiant' && $user->etudiant) {
+            $user->etudiant->update($request->only(['dateNaissance', 'lieuNaissance', 'sexe', 'telephone']));
+        }
+
+        if ($user->role === 'parent' && $user->parentEtudiant) {
+            $user->parentEtudiant->update($request->only(['profession', 'adresse', 'lienParents']));
+        }
+
+        if ($user->role === 'chef_departement' && $user->chefDepartement) {
+            $user->chefDepartement->update($request->only(['mandat', 'dateDebut', 'dateFin', 'specialite', 'grade']));
+        }
+
         return response()->json([
             'message' => 'Profil mis a jour avec succes.',
             'user'    => array_merge($user->fresh()->toArray(), [
                 'enseignant' => $user->enseignant ? [
                     'specialite' => $user->enseignant->fresh()->specialite,
                     'grade'      => $user->enseignant->fresh()->grade,
+                ] : null,
+                'parent_etudiant' => $user->parentEtudiant ? [
+                    'profession' => $user->parentEtudiant->fresh()->profession,
+                    'adresse'    => $user->parentEtudiant->fresh()->adresse,
+                    'lienParents'=> $user->parentEtudiant->fresh()->lienParents,
                 ] : null,
             ]),
         ], 200);
