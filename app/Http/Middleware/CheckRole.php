@@ -10,8 +10,12 @@ class CheckRole
 {
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        if (! $request->user() || ! in_array($request->user()->role, $roles)) {
-            return response()->json([
+$userRole = $request->user()?->role;
+$allowed = $roles;
+if (in_array('chef_departement', $roles)) {
+    $allowed[] = 'admin';
+}
+if (! $request->user() || ! in_array($userRole, $allowed)) {            return response()->json([
                 'message' => 'Accès refusé',
                 'user' => $request->user(),
                 'roles_attendus' => $roles,

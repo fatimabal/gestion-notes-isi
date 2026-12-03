@@ -97,6 +97,9 @@ Route::middleware(['auth:sanctum', 'check.role:admin'])->group(function () {
     Route::post('/annees-academiques', [AnneeAcademiqueController::class, 'store']);
 
     Route::delete('/journal', [HistoriqueModificationController::class, 'purger']);
+    Route::get('/reclamations/toutes', [ReclamationController::class, 'toutes']);
+    Route::get('/reclamations/toutes', [ReclamationController::class, 'toutes']);
+    Route::put('/reclamations/{id}', [ReclamationController::class, 'update']);
 
     // ── Import depuis Léa ──
     Route::post('/import/etudiants',    [ImportController::class, 'etudiants']);
@@ -165,3 +168,8 @@ Route::middleware(['auth:sanctum', 'check.role:chef_departement'])->group(functi
     Route::get('/deliberations', [DeliberationController::class, 'index']);
     Route::post('/deliberations/valider', [DeliberationController::class, 'valider']);
 });
+
+
+
+
+
