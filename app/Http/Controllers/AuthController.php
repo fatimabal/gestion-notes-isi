@@ -18,25 +18,30 @@ use Illuminate\Support\Str;
 class AuthController extends Controller
 {
     public function register(Request $request)
-    {
-        $request->validate([
-            'nom' => 'required|string',
-            'prenom' => 'required|string',
-            'email' => 'required|email|unique:users',
-            'password' => 'required|confirmed|min:8',
-            'role' => 'required|string',
-        ]);
+{
+    $request->validate([
+        'nom' => 'required|string',
+        'prenom' => 'required|string',
+        'email' => 'required|email|unique:users',
+        'password' => 'required|confirmed|min:8',
+        'role' => 'required|string',
+    ]);
 
-        $user = User::create([
-            'nom' => $request->nom,
-            'prenom' => $request->prenom,
-            'email' => $request->email,
-            'password' => bcrypt($request->password),
-            'role' => $request->role,
-            'actif' => false,
-        ]);
+    $admin = auth('sanctum')->user();
+    $actif = $admin && $admin->role === 'admin'
+        ? $request->boolean('actif', true)   // admin : actif par défaut
+        : false;                             // inscription publique : toujours inactif
 
-        if ($request->role === 'enseignant') {
+    $user = User::create([
+        'nom' => $request->nom,
+        'prenom' => $request->prenom,
+        'email' => $request->email,
+        'password' => bcrypt($request->password),
+        'role' => $request->role,
+        'actif' => $actif,
+    ]);
+
+    if ($request->role === 'enseignant') {
             Enseignant::create([
                 'user_id' => $user->id,
                 'specialite' => $request->specialite ?? 'Non renseignée',
@@ -62,9 +67,11 @@ class AuthController extends Controller
 
             if ($request->classeId) {
                 Inscription::create([
-                    'etudiant_id' => $etudiant->id,
-                    'classe_id' => $request->classeId,
-                    'annee' => date('Y'),
+                    'etudiant_id'     => $etudiant->id,
+                    'classe_id'       => $request->classeId,
+                    'anneeAcademique' => '2025-2026',
+                    'dateInscription' => now()->toDateString(),
+                    'Groupe'          => 1,
                 ]);
             }
         } elseif ($request->role === 'parent') {

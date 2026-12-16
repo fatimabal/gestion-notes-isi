@@ -65,4 +65,10 @@ class User extends Authenticatable
     {
         return $this->hasOne(ChefDepartement::class);
     }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Notifications\ResetPasswordNotification($token));
+    }
+    
 }

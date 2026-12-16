@@ -13,7 +13,7 @@ LOG_CHANNEL=stderr
 LOG_LEVEL=error
 
 DB_CONNECTION=pgsql
-DB_HOST=${DB_HOST}
+DB_HOST=${DB_HOST:-db.bisodybjtcfrouddyzkd.supabase.co}
 DB_PORT=${DB_PORT:-5432}
 DB_DATABASE=${DB_DATABASE:-postgres}
 DB_USERNAME=${DB_USERNAME:-postgres}
