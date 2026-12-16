@@ -70,4 +70,14 @@ class MatiereController extends Controller
 
         return response()->json(['message' => 'Enseignants affectés.']);
     }
+    // Matières affectées à l'enseignant connecté
+    public function mesMatieres(Request $request)
+    {
+        $enseignant = $request->user()->enseignant;
+        if (! $enseignant) {
+            return response()->json([]);
+        }
+
+        return response()->json($enseignant->modules()->with('ue')->get());
+    }
 }

@@ -112,6 +112,7 @@ Route::middleware(['auth:sanctum', 'check.role:admin'])->group(function () {
 // ── Groupe Enseignant ──
 Route::middleware(['auth:sanctum', 'check.role:enseignant'])->group(function () {
     Route::get('/notes/mes-notes', [NoteController::class, 'mesNotes']);
+    Route::get('/mes-matieres', [MatiereController::class, 'mesMatieres']);
     Route::get('/reclamations/mes-reclamations', [ReclamationController::class, 'mesReclamations']);
     Route::get('/etudiants-liste', function () {
         return response()->json(
