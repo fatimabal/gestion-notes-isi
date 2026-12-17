@@ -43,6 +43,7 @@ class ReclamationController extends Controller
             'note_id'     => $request->note_id,
             'motif'       => $request->motif,
             'statut'      => 'en_attente',
+            'dateCreation' => now(),
         ]);
 
         return response()->json($reclamation, 201);
