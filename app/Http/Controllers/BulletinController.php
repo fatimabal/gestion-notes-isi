@@ -393,19 +393,32 @@ class BulletinController extends Controller
     }
 
     private function calculerMoyenneModule($module, $etudiantId): float
-    {
-        $somme = 0;
-        $totalCoef = 0;
-        foreach ($module->evaluations as $eval) {
-            $note = Note::where('etudiant_id', $etudiantId)
-                ->where('evaluation_id', $eval->id)
-                ->first();
-            $valeur = $note ? (float)$note->valeur : 0;
-            $somme += $valeur * $eval->coefficient;
-            $totalCoef += $eval->coefficient;
-        }
-        return $totalCoef > 0 ? round($somme / $totalCoef, 2) : 0;
+{
+    $somme = 0;
+    $totalCoef = 0;
+    $noteTrouvee = false;
+
+    foreach ($module->evaluations as $eval) {
+        $note = Note::where('etudiant_id', $etudiantId)
+            ->where('evaluation_id', $eval->id)
+            ->first();
+        if ($note) { $noteTrouvee = true; }
+        $valeur = $note ? (float)$note->valeur : 0;
+        $somme += $valeur * $eval->coefficient;
+        $totalCoef += $eval->coefficient;
     }
+
+    if ($noteTrouvee && $totalCoef > 0) {
+        return round($somme / $totalCoef, 2);
+    }
+
+    // Notes saisies sans évaluation : moyenne des notes de la matière
+    $moyenne = Note::where('etudiant_id', $etudiantId)
+        ->where('matiere_id', $module->id)
+        ->avg('valeur');
+
+    return $moyenne !== null ? round((float)$moyenne, 2) : 0;
+}
 
     private function appreciation(float $moyenne, bool $valide): string
     {
