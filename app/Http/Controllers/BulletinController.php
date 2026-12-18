@@ -394,32 +394,23 @@ class BulletinController extends Controller
 
     private function calculerMoyenneModule($module, $etudiantId): float
 {
-    $somme = 0;
-    $totalCoef = 0;
-    $noteTrouvee = false;
-
-    foreach ($module->evaluations as $eval) {
-        $note = Note::where('etudiant_id', $etudiantId)
-            ->where('evaluation_id', $eval->id)
-            ->first();
-        if ($note) { $noteTrouvee = true; }
-        $valeur = $note ? (float)$note->valeur : 0;
-        $somme += $valeur * $eval->coefficient;
-        $totalCoef += $eval->coefficient;
-    }
-
-    if ($noteTrouvee && $totalCoef > 0) {
-        return round($somme / $totalCoef, 2);
-    }
-
-    // Notes saisies sans évaluation : moyenne des notes de la matière
-    $moyenne = Note::where('etudiant_id', $etudiantId)
+    $noteDevoir = Note::where('etudiant_id', $etudiantId)
         ->where('matiere_id', $module->id)
-        ->avg('valeur');
+        ->where('type', 'Devoir')
+        ->whereIn('statut', ['publiée', 'publie'])
+        ->orderBy('id', 'desc')->first();
 
-    return $moyenne !== null ? round((float)$moyenne, 2) : 0;
+    $noteExamen = Note::where('etudiant_id', $etudiantId)
+        ->where('matiere_id', $module->id)
+        ->where('type', 'Examen')
+        ->whereIn('statut', ['publiée', 'publie'])
+        ->orderBy('id', 'desc')->first();
+
+    $mcc    = $noteDevoir ? (float)$noteDevoir->valeur : 0;
+    $examen = $noteExamen ? (float)$noteExamen->valeur : 0;
+
+    return round($mcc * 0.4 + $examen * 0.6, 2);
 }
-
     private function appreciation(float $moyenne, bool $valide): string
     {
         if (!$valide) return 'Travail insuffisant — UE à reprendre';
